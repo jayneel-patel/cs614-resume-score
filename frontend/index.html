@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>AI Recruiter Assistant</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <style>
+    body {
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: linear-gradient(135deg, #f5f7fa, #e4ebf5);
+      margin: 0;
+      padding: 0;
+      display: flex;
+      min-height: 100vh;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .card {
+      background: #ffffff;
+      padding: 24px 28px;
+      border-radius: 16px;
+      box-shadow:
+        0 20px 40px rgba(15, 23, 42, 0.18),
+        0 0 0 1px rgba(15, 23, 42, 0.02);
+      max-width: 480px;
+      width: 100%;
+    }
+
+    h1 {
+      font-size: 1.5rem;
+      margin-bottom: 0.25rem;
+      color: #111827;
+    }
+
+    p.subtitle {
+      margin-top: 0;
+      margin-bottom: 1.5rem;
+      color: #6b7280;
+      font-size: 0.9rem;
+    }
+
+    label {
+      display: block;
+      font-size: 0.9rem;
+      color: #374151;
+      margin-bottom: 4px;
+    }
+
+    input,
+    select {
+      width: 100%;
+      padding: 8px 10px;
+      border-radius: 8px;
+      border: 1px solid #d1d5db;
+      font-size: 0.95rem;
+      box-sizing: border-box;
+    }
+
+    input:focus,
+    select:focus {
+      outline: none;
+      border-color: #6366f1;
+      box-shadow: 0 0 0 1px rgba(99, 102, 241, 0.35);
+    }
+
+    .field {
+      margin-bottom: 14px;
+    }
+
+    button {
+      width: 100%;
+      padding: 10px 16px;
+      border-radius: 999px;
+      border: none;
+      font-weight: 600;
+      font-size: 0.95rem;
+      cursor: pointer;
+      color: #ffffff;
+      background: linear-gradient(135deg, #4f46e5, #6366f1);
+      box-shadow: 0 10px 25px rgba(79, 70, 229, 0.35);
+      transition: transform 0.08s ease, box-shadow 0.08s ease, filter 0.08s ease;
+    }
+
+    button:hover {
+      filter: brightness(1.04);
+      box-shadow: 0 14px 32px rgba(79, 70, 229, 0.45);
+      transform: translateY(-1px);
+    }
+
+    button:active {
+      transform: translateY(0);
+      box-shadow: 0 8px 18px rgba(79, 70, 229, 0.38);
+    }
+
+    .result {
+      margin-top: 16px;
+      padding: 12px 14px;
+      border-radius: 10px;
+      background: #f9fafb;
+      border: 1px dashed #d1d5db;
+      font-size: 0.95rem;
+      color: #111827;
+    }
+
+    .result strong {
+      font-weight: 700;
+      color: #111827;
+    }
+
+    .error {
+      color: #b91c1c;
+    }
+
+    .loading {
+      font-size: 0.85rem;
+      color: #6b7280;
+      margin-top: 8px;
+    }
+
+    .chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 8px;
+    }
+
+    .chip {
+      font-size: 0.85rem;
+      padding: 6px 10px;
+      border-radius: 999px;
+      background: #eef2ff;
+      border: 1px solid #e0e7ff;
+      color: #3730a3;
+    }
+
+    textarea {
+      width: 100%;
+      min-height: 140px;
+      resize: vertical;
+      padding: 10px;
+      border-radius: 10px;
+      border: 1px solid #d1d5db;
+      box-sizing: border-box;
+      font-size: 0.95rem;
+      line-height: 1.25rem;
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>AI Recruiter Assistant</h1>
+    <p class="subtitle">
+      Upload your resume and paste a job description to get a match score and missing keywords.
+    </p>
+
+    <form id="match-form">
+      <div class="field">
+        <label for="resume">Resume (PDF)</label>
+        <input id="resume" name="resume" type="file" accept="application/pdf" required />
+      </div>
+
+      <div class="field">
+        <label for="jobDescription">Job Description</label>
+        <textarea
+          id="jobDescription"
+          name="jobDescription"
+          placeholder="Paste the job description here..."
+          required
+        ></textarea>
+      </div>
+
+      <button type="submit">Get Match Score</button>
+    </form>
+
+    <div id="loading" class="loading" style="display: none;">
+      Analyzing resume vs job description...
+    </div>
+
+    <div id="result" class="result" style="display: none;"></div>
+  </div>
+
+  <script>
+    const form = document.getElementById("match-form");
+    const resumeInput = document.getElementById("resume");
+    const jobDescInput = document.getElementById("jobDescription");
+
+    const resultDiv = document.getElementById("result");
+    const loadingDiv = document.getElementById("loading");
+
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      resultDiv.style.display = "none";
+      resultDiv.textContent = "";
+      resultDiv.classList.remove("error");
+      loadingDiv.style.display = "block";
+
+      const resumeFile = resumeInput.files?.[0];
+      const jobDescription = jobDescInput.value || "";
+
+      try {
+        if (!resumeFile) {
+          throw new Error("Please upload a PDF resume.");
+        }
+
+        const body = new FormData();
+        body.append("resume", resumeFile);
+        body.append("jobDescription", jobDescription);
+
+        const response = await fetch("http://127.0.0.1:8000/match-score", {
+          method: "POST",
+          body,
+        });
+
+        const data = await response.json();
+        loadingDiv.style.display = "none";
+        resultDiv.style.display = "block";
+
+        if (!response.ok || data.error) {
+          resultDiv.classList.add("error");
+          resultDiv.innerHTML =
+            "<strong>Error:</strong> " + (data.error || "Request failed.");
+          return;
+        }
+
+        resultDiv.classList.remove("error");
+        const score = Number(data.matchScore ?? 0);
+        const missing = Array.isArray(data.missingSkills) ? data.missingSkills : [];
+
+        const missingHtml =
+          missing.length === 0
+            ? "<div><strong>Missing keywords:</strong> None detected.</div>"
+            : "<div><strong>Missing keywords:</strong></div>" +
+              "<div class='chips'>" +
+              missing.map((s) => "<span class='chip'>" + s + "</span>").join("") +
+              "</div>";
+
+        resultDiv.innerHTML =
+          "<div><strong>Match score:</strong> " +
+          score.toFixed(1) +
+          "%</div>" +
+          missingHtml;
+      } catch (error) {
+        loadingDiv.style.display = "none";
+        resultDiv.style.display = "block";
+        resultDiv.classList.add("error");
+        resultDiv.innerHTML =
+          "<strong>Error:</strong> " + (error?.message || "Failed to reach the API.");
+        console.error(error);
+      }
+    });
+  </script>
+</body>
+</html>
+
