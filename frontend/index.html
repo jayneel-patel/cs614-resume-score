@@ -181,19 +181,64 @@
   </div>
 
   <script>
+    const API_URL = "http://127.0.0.1:8000/match-score";
+
     const form = document.getElementById("match-form");
     const resumeInput = document.getElementById("resume");
     const jobDescInput = document.getElementById("jobDescription");
-
     const resultDiv = document.getElementById("result");
     const loadingDiv = document.getElementById("loading");
 
-    form.addEventListener("submit", async (event) => {
-      event.preventDefault();
+    function resetResult() {
       resultDiv.style.display = "none";
       resultDiv.textContent = "";
       resultDiv.classList.remove("error");
-      loadingDiv.style.display = "block";
+    }
+
+    function showLoading(isLoading) {
+      loadingDiv.style.display = isLoading ? "block" : "none";
+    }
+
+    function renderError(message) {
+      resultDiv.style.display = "block";
+      resultDiv.classList.add("error");
+      resultDiv.innerHTML = "<strong>Error:</strong> " + message;
+    }
+
+    function renderSuccess(data) {
+      resultDiv.style.display = "block";
+      resultDiv.classList.remove("error");
+
+      const score = Number(data.matchScore ?? 0);
+      const missing = Array.isArray(data.missingSkills) ? data.missingSkills : [];
+      const missingHtml =
+        missing.length === 0
+          ? "<div><strong>Missing keywords:</strong> None detected.</div>"
+          : "<div><strong>Missing keywords:</strong></div>" +
+            "<div class='chips'>" +
+            missing.map((s) => "<span class='chip'>" + s + "</span>").join("") +
+            "</div>";
+
+      resultDiv.innerHTML =
+        "<div><strong>Match score:</strong> " +
+        score.toFixed(1) +
+        "%</div>" +
+        missingHtml;
+    }
+
+    async function submitMatchRequest(resumeFile, jobDescription) {
+      const body = new FormData();
+      body.append("resume", resumeFile);
+      body.append("jobDescription", jobDescription);
+      const response = await fetch(API_URL, { method: "POST", body });
+      const data = await response.json();
+      return { response, data };
+    }
+
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      resetResult();
+      showLoading(true);
 
       const resumeFile = resumeInput.files?.[0];
       const jobDescription = jobDescInput.value || "";
@@ -203,49 +248,18 @@
           throw new Error("Please upload a PDF resume.");
         }
 
-        const body = new FormData();
-        body.append("resume", resumeFile);
-        body.append("jobDescription", jobDescription);
-
-        const response = await fetch("http://127.0.0.1:8000/match-score", {
-          method: "POST",
-          body,
-        });
-
-        const data = await response.json();
-        loadingDiv.style.display = "none";
-        resultDiv.style.display = "block";
+        const { response, data } = await submitMatchRequest(resumeFile, jobDescription);
+        showLoading(false);
 
         if (!response.ok || data.error) {
-          resultDiv.classList.add("error");
-          resultDiv.innerHTML =
-            "<strong>Error:</strong> " + (data.error || "Request failed.");
+          renderError(data.error || "Request failed.");
           return;
         }
 
-        resultDiv.classList.remove("error");
-        const score = Number(data.matchScore ?? 0);
-        const missing = Array.isArray(data.missingSkills) ? data.missingSkills : [];
-
-        const missingHtml =
-          missing.length === 0
-            ? "<div><strong>Missing keywords:</strong> None detected.</div>"
-            : "<div><strong>Missing keywords:</strong></div>" +
-              "<div class='chips'>" +
-              missing.map((s) => "<span class='chip'>" + s + "</span>").join("") +
-              "</div>";
-
-        resultDiv.innerHTML =
-          "<div><strong>Match score:</strong> " +
-          score.toFixed(1) +
-          "%</div>" +
-          missingHtml;
+        renderSuccess(data);
       } catch (error) {
-        loadingDiv.style.display = "none";
-        resultDiv.style.display = "block";
-        resultDiv.classList.add("error");
-        resultDiv.innerHTML =
-          "<strong>Error:</strong> " + (error?.message || "Failed to reach the API.");
+        showLoading(false);
+        renderError(error?.message || "Failed to reach the API.");
         console.error(error);
       }
     });
